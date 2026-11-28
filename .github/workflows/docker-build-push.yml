@@ -41,19 +41,28 @@ jobs:
       - name: Query upstream OpenSim latest release
         id: api
         env:
+          SOURCE_REPO: ${{ env.SOURCE_REPO }}
+          ASSET_NAME: ${{ env.RELEASE_ASSET_NAME }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          AUTH=***
-          if [ -n "${GH_TOKEN:-}" ]; then AUTH=*** Authorization: Bearer ***"; fi
+          AUTH=
+          if [ -n "${GH_TOKEN:-}" ]; then
+            AUTH="Authorization: Bearer ${GH_TOKEN}"
+          fi
           JSON=$(curl -fsSL ${AUTH:+$AUTH} -H "User-Agent: hermes" \
-            "https://api.github.com/repos/${{ env.SOURCE_REPO }}/releases/latest")
-          if [ -z "$JSON" ]; then echo "ERROR: GitHub API unreachable" >&2; exit 1; fi
+            ${AUTH:+-H "$AUTH"} \
+            "https://api.github.com/repos/${SOURCE_REPO}/releases/latest")
+          if [ -z "$JSON" ]; then
+            echo "ERROR: GitHub API unreachable" >&2
+            exit 1
+          fi
           TAG=$(echo "$JSON" | jq -r '.tag_name')
-          ASSET=$(echo "$JSON" | jq -r --arg n "${{ env.RELEASE_ASSET_NAME }}" \
+          ASSET=$(echo "$JSON" | jq -r --arg n "$ASSET_NAME" \
             '.assets[] | select(.name==$n) | .browser_download_url')
           if [ -z "$ASSET" ] || [ "$ASSET" = "null" ]; then
-            echo "ERROR: ${{ env.RELEASE_ASSET_NAME }} not found in latest release" >&2; exit 1
+            echo "ERROR: $ASSET_NAME not found in latest release" >&2
+            exit 1
           fi
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "asset_url=$ASSET" >> "$GITHUB_OUTPUT"
@@ -119,13 +128,14 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.name }}
-          # Pin the OCI version label to the upstream release tag (deterministic).
-          version: ${{ needs.check-release.outputs.release_tag }}
           tags: |
             type=raw,value=latest,enable=true
             type=ref,event=branch
             type=sha,prefix=
+          # build-push-action applies these AFTER metadata-action's built-in
+          # OCI labels, so this is the authoritative org.opencontainers.image.version.
           labels: |
+            org.opencontainers.image.version=${{ needs.check-release.outputs.release_tag }}
             com.firstof9.opensim.release-asset-url=${{ needs.check-release.outputs.asset_url }}
 
       - name: Set up Docker Buildx
