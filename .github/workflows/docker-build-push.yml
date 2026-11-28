@@ -1,18 +1,96 @@
-name: Build and Push Docker Image
+name: Build, Push & Release Monitor
 
+# Daily 04:00 UTC poll of the upstream OpenSim release. The build job only
+# pushes a new image when the upstream release differs from what is already
+# published to GHCR (compared via the image's OCI version label). Code changes
+# to `main` always build, regardless of the release state.
 on:
   push:
     branches:
       - main
   schedule:
-    - cron: '0 4 * * *' # Run daily at 04:00 UTC to pull the latest upstream build
+    - cron: '0 4 * * *'  # Daily 04:00 UTC — poll upstream OpenSim for a new release
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Override the published image tag to inspect (default: latest)'
+        required: false
+        default: 'latest'
+
+permissions:
+  contents: read
 
 env:
   REGISTRY: ghcr.io
+  SOURCE_REPO: opensim/opensim          # upstream repo that publishes LastDotNetBuild.zip
+  RELEASE_ASSET_NAME: LastDotNetBuild.zip
+  # Optional: set to a pinned SHA256 to make the build fail on an unexpected asset.
+  EXPECTED_SHA256: ''
 
 jobs:
+  # Poll the upstream OpenSim repo for the latest release and compare it against
+  # the image currently published to GHCR. Only when they differ do we rebuild.
+  check-release:
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.api.outputs.release_tag }}
+      asset_url: ${{ steps.api.outputs.asset_url }}
+      published_tag: ${{ steps.skopeo.outputs.published_tag }}
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - name: Query upstream OpenSim latest release
+        id: api
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          AUTH=***
+          if [ -n "${GH_TOKEN:-}" ]; then AUTH=*** Authorization: Bearer ***"; fi
+          JSON=$(curl -fsSL ${AUTH:+$AUTH} -H "User-Agent: hermes" \
+            "https://api.github.com/repos/${{ env.SOURCE_REPO }}/releases/latest")
+          if [ -z "$JSON" ]; then echo "ERROR: GitHub API unreachable" >&2; exit 1; fi
+          TAG=$(echo "$JSON" | jq -r '.tag_name')
+          ASSET=$(echo "$JSON" | jq -r --arg n "${{ env.RELEASE_ASSET_NAME }}" \
+            '.assets[] | select(.name==$n) | .browser_download_url')
+          if [ -z "$ASSET" ] || [ "$ASSET" = "null" ]; then
+            echo "ERROR: ${{ env.RELEASE_ASSET_NAME }} not found in latest release" >&2; exit 1
+          fi
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "asset_url=$ASSET" >> "$GITHUB_OUTPUT"
+          echo "Upstream OpenSim release: $TAG -> $ASSET"
+
+      - name: Install skopeo
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y skopeo
+
+      - name: Inspect currently published image (GHCR)
+        id: skopeo
+        run: |
+          IMG="${{ env.REGISTRY }}/${{ github.repository_owner }}/sim:${{ github.event.inputs.tag || 'latest' }}"
+          VER=$(skopeo inspect --src-creds "github:${{ secrets.GITHUB_TOKEN }}" \
+            "docker://$IMG" 2>/dev/null \
+            | jq -r '.Labels["org.opencontainers.image.version"] // "unresolved"' || true)
+          echo "published_tag=$VER" >> "$GITHUB_OUTPUT"
+          echo "Published image version: ${VER:-unresolved}"
+
+      - name: Determine if a rebuild is needed
+        id: check
+        run: |
+          TAG="${{ steps.api.outputs.release_tag }}"
+          PUB="${{ steps.skopeo.outputs.published_tag }}"
+          if [ "$TAG" != "$PUB" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "New OpenSim release detected (${PUB:-unresolved} -> ${TAG}); rebuild scheduled."
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Published image already tracks the latest release (${TAG}). Skipping rebuild."
+          fi
+
   build-and-push:
+    needs: check-release
+    # Build on code changes (push/dispatch) OR when the upstream release changed.
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || needs.check-release.outputs.changed == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -25,7 +103,6 @@ jobs:
             context: sims
           - name: robust
             context: robust
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -42,10 +119,14 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.name }}
+          # Pin the OCI version label to the upstream release tag (deterministic).
+          version: ${{ needs.check-release.outputs.release_tag }}
           tags: |
             type=raw,value=latest,enable=true
             type=ref,event=branch
             type=sha,prefix=
+          labels: |
+            com.firstof9.opensim.release-asset-url=${{ needs.check-release.outputs.asset_url }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -57,5 +138,12 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            SOURCE_REPO=${{ env.SOURCE_REPO }}
+            RELEASE_TAG=${{ needs.check-release.outputs.release_tag }}
+            RELEASE_ASSET_URL=${{ needs.check-release.outputs.asset_url }}
+            EXPECTED_SHA256=${{ env.EXPECTED_SHA256 }}
+          secrets: |
+            gh_token=${{ secrets.GITHUB_TOKEN }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
