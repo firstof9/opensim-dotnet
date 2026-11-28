@@ -249,11 +249,57 @@ By default, standalone OpenSim instances utilize SQLite, storing database files 
 
 ## CI/CD Pipeline
 
-The GitHub Actions workflow automatically:
-1. Rebuilds and pushes the images on every push to the `main` branch.
-2. Performs a daily cron build at **04:00 UTC** to pull the latest upstream OpenSim release from the repository releases redirect link, ensuring you are always up to date.
+The GitHub Actions workflow (`.github/workflows/docker-build-push.yml`) builds both
+images and publishes them to the GitHub Container Registry (`ghcr.io/firstof9/sim`
+and `ghcr.io/firstof9/robust`).
 
----
+1. **On every push to `main`** (and on manual `workflow_dispatch`) the images are
+   rebuilt and pushed.
+2. **Daily cron at 04:00 UTC** polls the upstream OpenSim repository for a new
+   release. The build only pushes when the upstream release differs from what is
+   already published to GHCR (compared via the image's OCI `version` label, read
+   back with `skopeo`), so you get a fresh image on a new release without daily
+   rebuild spam.
+
+### How the image is built
+
+Both Dockerfiles use BuildKit and resolve the OpenSim build **at build time** from
+the upstream GitHub release instead of hard-coding a download URL:
+
+- `FROM mcr.microsoft.com/dotnet/runtime:8.0` (runtime-only base image).
+- Queries `https://api.github.com/repos/opensim/opensim/releases/latest`, finds the
+  `LastDotNetBuild.zip` asset with `jq`, downloads it, and unzips it.
+- Downloads run as a **non-root** `opensim` system user.
+- The image carries **OCI traceability labels** (`org.opencontainers.image.version`,
+  `.source`, and `com.firstof9.opensim.release-asset-url`).
+
+### Build arguments & secrets
+
+Pass these to `docker build` (or via the workflow's `build-args`) to control the
+build:
+
+| Argument              | Default            | Purpose                                                        |
+| --------------------- | ------------------ | -------------------------------------------------------------- |
+| `SOURCE_REPO`         | `opensim/opensim`  | Repo that publishes `LastDotNetBuild.zip`.                     |
+| `RELEASE_TAG`         | `unresolved`       | Stamps the OCI `version` label.                                |
+| `RELEASE_ASSET_URL`   | `unresolved`       | Stamps the OCI release-asset-url label.                        |
+| `EXPECTED_SHA256`     | *(empty)*          | If set, the build **fails** unless the downloaded asset matches. |
+
+The authenticated GitHub API call uses a **BuildKit secret** (`gh_token`) so the
+token is never baked into the image layers. Example local build:
+
+```bash
+docker build \
+  --secret id=gh_token,env=GH_TOKEN \
+  --build-arg RELEASE_TAG=v0.9.3 \
+  --build-arg EXPECTED_SHA256=<sha256-of-LastDotNetBuild.zip> \
+  -t ghcr.io/firstof9/sim:v0.9.3 sims/
+```
+
+> **Pinning for reproducible builds:** set `EXPECTED_SHA256` (in the workflow's
+> `env:` block or as a `--build-arg`) to the known-good hash of
+> `LastDotNetBuild.zip`. The build will abort on any unexpected asset change,
+> protecting against a compromised upstream release.
 
 ## License
 

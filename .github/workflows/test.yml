@@ -1,0 +1,46 @@
+name: Tests
+
+# Lint + unit-test the Dockerfiles and CI logic on every PR and push.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: sudo apt-get update -y && sudo apt-get install -y shellcheck
+
+      - name: Install hadolint
+        run: |
+          sudo curl -sL https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 -o /usr/local/bin/hadolint
+          sudo chmod +x /usr/local/bin/hadolint
+
+      - name: Install actionlint
+        run: |
+          sudo curl -sL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o /tmp/actionlint.tar.gz
+          sudo tar -C /usr/local/bin -xzf /tmp/actionlint.tar.gz actionlint
+
+      - name: shellcheck release-logic tests
+        run: shellcheck tests/test-release-logic.sh
+
+      - name: Unit tests OpenSim release-resolution logic
+        run: bash tests/test-release-logic.sh
+
+      - name: hadolint Dockerfiles
+        run: hadolint --config hadolint.yaml sims/Dockerfile robust/Dockerfile
+
+      - name: actionlint GitHub Actions
+        run: actionlint .github/workflows/*.yml
+
+      - name: Validate docker-compose.yml
+        run: docker compose -f docker-compose.yml config

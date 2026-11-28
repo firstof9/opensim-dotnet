@@ -1,0 +1,13 @@
+# hadolint configuration for opensim-dotnet.
+# The Dockerfiles intentionally diverge from a strict hadolint run to match the
+# apgrid build method; these rules are suppressed with justification:
+#   DL3008 - runtime base image (dotnet/runtime:8.0); latest apt packages are desired
+#   DL4001 - curl is used for the authenticated GitHub API call, wget for the large
+#            asset download; the two serve distinct purposes
+#   DL4006 - the release JSON is validated (empty -> abort) before the jq pipe runs
+#   DL3066 - non-root named user `opensim` is intentional
+ignored:
+  - DL3008
+  - DL4001
+  - DL4006
+  - DL3066
