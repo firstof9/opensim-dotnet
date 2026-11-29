@@ -33,9 +33,10 @@ RUN groupadd --system opensim && \
 #   jq          - parse the GitHub API JSON for the latest release asset
 #   wget/unzip  - fetch & extract the artifact
 #   curl        - authenticated requests to the GitHub API
+#   gosu        - drop root privileges to opensim (PUID/PGID) in entrypoint
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        wget unzip jq libgdiplus curl \
+        wget unzip jq libgdiplus curl gosu \
     && rm -rf /var/lib/apt/lists/*
 
 # Resolve the latest release, download the asset, and verify integrity.
@@ -63,14 +64,19 @@ RUN --mount=type=secret,id=gh_token,required=false \
 # Copy your custom configs
 COPY Robust.exe.config "$APP_HOME"/
 
+# Copy entrypoint script (handles PUID/PGID remapping and drops to opensim via gosu)
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
 # Hand ownership to the non-root user (logs are written here)
 RUN chown -R opensim:opensim /home/opensim
 
-USER opensim
 WORKDIR "$APP_HOME"
 
 ENV DOTNET_SYSTEM_CONSOLE_ALLOW_ANSI_COLOR_REDIRECTION=false \
     TERM=dumb
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # EXEC form: dotnet is PID 1 and receives SIGTERM on docker stop
 CMD ["dotnet", "Robust.dll", "-console=basic"]
