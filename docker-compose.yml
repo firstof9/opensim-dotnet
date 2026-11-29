@@ -3,11 +3,13 @@ services:
     image: ghcr.io/firstof9/robust:latest
     container_name: robust-server
     restart: unless-stopped
-    # Run as a non-root user (match your host user's UID and GID to avoid permission issues)
-    user: "1000:1000"
+    stdin_open: true
+    tty: true
     ports:
       - "8003:8003/tcp"
     environment:
+      - PUID=1000 # Match your host user's UID (run `id` to check)
+      - PGID=1000 # Match your host user's GID (run `id` to check)
       - TZ=UTC # Replace with your local timezone, e.g., America/Phoenix
       # DOTNET_GCConserveMemory specifies the Garbage Collector memory conservation level (1-9, where 9 is most aggressive).
       - DOTNET_GCConserveMemory=4
@@ -22,12 +24,14 @@ services:
     image: ghcr.io/firstof9/sim:latest
     container_name: sim-server
     restart: unless-stopped
-    # Run as a non-root user (match your host user's UID and GID to avoid permission issues)
-    user: "1000:1000"
+    stdin_open: true
+    tty: true
     ports:
       - "9000:9000/tcp"
       - "9000-9005:9000-9005/udp"
     environment:
+      - PUID=1000 # Match your host user's UID (run `id` to check)
+      - PGID=1000 # Match your host user's GID (run `id` to check)
       - TZ=UTC # Replace with your local timezone, e.g., America/Phoenix
       # DOTNET_GCConserveMemory specifies the Garbage Collector memory conservation level (1-9, where 9 is most aggressive).
       - DOTNET_GCConserveMemory=4

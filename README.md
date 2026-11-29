@@ -93,11 +93,13 @@ services:
     image: ghcr.io/firstof9/robust:latest
     container_name: robust-server
     restart: unless-stopped
-    # Run as a non-root user (match your host user's UID and GID to avoid permission issues)
-    user: "1000:1000"
+    stdin_open: true
+    tty: true
     ports:
       - "8003:8003/tcp"
     environment:
+      - PUID=1000 # Match your host/NAS user's UID (run `id` to check)
+      - PGID=1000 # Match your host/NAS user's GID (run `id` to check)
       - TZ=UTC # Replace with your local timezone, e.g., America/Phoenix
       # DOTNET_GCConserveMemory specifies the Garbage Collector memory conservation level (1-9, where 9 is most aggressive).
       - DOTNET_GCConserveMemory=4
@@ -112,12 +114,14 @@ services:
     image: ghcr.io/firstof9/sim:latest
     container_name: sim-server
     restart: unless-stopped
-    # Run as a non-root user (match your host user's UID and GID to avoid permission issues)
-    user: "1000:1000"
+    stdin_open: true
+    tty: true
     ports:
       - "9000:9000/tcp"
       - "9000-9005:9000-9005/udp"
     environment:
+      - PUID=1000 # Match your host/NAS user's UID (run `id` to check)
+      - PGID=1000 # Match your host/NAS user's GID (run `id` to check)
       - TZ=UTC # Replace with your local timezone, e.g., America/Phoenix
       # DOTNET_GCConserveMemory specifies the Garbage Collector memory conservation level (1-9, where 9 is most aggressive).
       - DOTNET_GCConserveMemory=4
@@ -134,7 +138,8 @@ services:
 ### UGreen NAS Docker Compose
 For deployments using the UGreen NAS Container Manager interface or SSH, relative volume paths (e.g., `./config/`) may not resolve correctly or can cause permission/startup errors. Use absolute paths pointing to your shared `docker` folder on the NAS (typically `/volume1/docker/opensim-dotnet/`).
 
-Additionally, ensure the `user` GID/UID matches the NAS user who owns the folders (which you can check by running `id` via SSH).
+> [!NOTE]
+> Set `PUID` and `PGID` to match your NAS user's UID and GID (run `id` via SSH to check, e.g. `1002` and `10`). On startup, `entrypoint.sh` remaps the container's `opensim` user to that UID/GID and fixes ownership automatically—do **not** use Docker's `user:` directive.
 
 Here is the tailored `docker-compose.yml` for UGreen NAS:
 
@@ -144,11 +149,13 @@ services:
     image: ghcr.io/firstof9/robust:latest
     container_name: robust-server
     restart: unless-stopped
-    # Run as your NAS user (replace with your UID:GID, e.g. 1000:1000 or 1001:1001)
-    user: "1000:1000"
+    stdin_open: true
+    tty: true
     ports:
       - "8003:8003/tcp"
     environment:
+      - PUID=1000 # Match your host/NAS user's UID (run `id` to check)
+      - PGID=1000 # Match your host/NAS user's GID (run `id` to check)
       - TZ=UTC # Replace with your local timezone, e.g., America/Phoenix
       # DOTNET_GCConserveMemory specifies the Garbage Collector memory conservation level (1-9, where 9 is most aggressive).
       - DOTNET_GCConserveMemory=4
@@ -163,12 +170,14 @@ services:
     image: ghcr.io/firstof9/sim:latest
     container_name: sim-server
     restart: unless-stopped
-    # Run as your NAS user (replace with your UID:GID, e.g. 1000:1000 or 1001:1001)
-    user: "1000:1000"
+    stdin_open: true
+    tty: true
     ports:
       - "9000:9000/tcp"
       - "9000-9005:9000-9005/udp"
     environment:
+      - PUID=1000 # Match your host/NAS user's UID (run `id` to check)
+      - PGID=1000 # Match your host/NAS user's GID (run `id` to check)
       - TZ=UTC # Replace with your local timezone, e.g., America/Phoenix
       # DOTNET_GCConserveMemory specifies the Garbage Collector memory conservation level (1-9, where 9 is most aggressive).
       - DOTNET_GCConserveMemory=4
