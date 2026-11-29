@@ -18,7 +18,9 @@ opensim-dotnet/
 │   └── docker-build-push.yml  # GitHub Actions automated build/push pipeline
 ├── examples/
 │   ├── grid/                  # Starter .ini configs for standard Grid mode
-│   └── hypergrid/             # Starter .ini configs for Hypergrid (HG) mode
+│   ├── hypergrid/             # Starter .ini configs for Hypergrid (HG) mode
+│   ├── standalone/            # Starter .ini configs + compose for Standalone mode
+│   └── standalone-hypergrid/  # Starter .ini configs for Standalone Hypergrid mode
 ├── robust/
 │   ├── Dockerfile             # Docker recipe for Robust Grid Services
 │   └── Robust.exe.config      # Default log4net config for Robust

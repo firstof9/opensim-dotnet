@@ -1,0 +1,24 @@
+# Standalone OpenSim Compose file (no Robust container required).
+# Works for both `examples/standalone` and `examples/standalone-hypergrid`.
+services:
+  sim:
+    image: ghcr.io/firstof9/sim:latest
+    container_name: sim-server
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    ports:
+      - "9000:9000/tcp"
+      - "9000-9005:9000-9005/udp"
+    environment:
+      - PUID=1000 # Match your host/NAS user's UID (run `id` to check)
+      - PGID=1000 # Match your host/NAS user's GID (run `id` to check)
+      - TZ=UTC    # Replace with your local timezone, e.g., America/Phoenix
+      - DOTNET_GCConserveMemory=4
+      - DOTNET_GCHighMemPercent=4B
+    volumes:
+      - ./config/Regions.ini:/home/opensim/opensim/bin/Regions/Regions.ini:ro
+      - ./config/OpenSim.ini:/home/opensim/opensim/bin/OpenSim.ini:ro
+      - ./config/StandaloneCommon.ini:/home/opensim/opensim/bin/config-include/StandaloneCommon.ini:ro
+      - ./persistence:/home/opensim/opensim/bin/persistence
+      # - ./imports:/home/opensim/opensim/bin/imports
