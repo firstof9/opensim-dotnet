@@ -66,10 +66,10 @@ COPY Robust.exe.config "$APP_HOME"/
 
 # Copy entrypoint script (handles PUID/PGID remapping and drops to opensim via gosu)
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
 
-# Hand ownership to the non-root user (logs are written here)
-RUN chown -R opensim:opensim /home/opensim
+# Make entrypoint executable and hand ownership to the non-root user
+RUN chmod +x /usr/local/bin/entrypoint.sh && \
+    chown -R opensim:opensim /home/opensim
 
 WORKDIR "$APP_HOME"
 
