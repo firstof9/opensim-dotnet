@@ -16,6 +16,9 @@ Images are automatically built and published to the GitHub Container Registry (G
 opensim-dotnet/
 ├── .github/workflows/
 │   └── docker-build-push.yml  # GitHub Actions automated build/push pipeline
+├── examples/
+│   ├── grid/                  # Starter .ini configs for standard Grid mode
+│   └── hypergrid/             # Starter .ini configs for Hypergrid (HG) mode
 ├── robust/
 │   ├── Dockerfile             # Docker recipe for Robust Grid Services
 │   └── Robust.exe.config      # Default log4net config for Robust
@@ -38,30 +41,31 @@ Before starting the containers, pre-create the host directories and configuratio
 Run the following commands in the root of your project directory:
 
 ```bash
-# Create directories for configuration, persistent simulator data, and assets
-mkdir -p config persistence fsassets
+# Create directories for persistent simulator data and assets
+mkdir -p persistence fsassets
 
-# Create empty configuration placeholders (which you will populate)
-touch config/Robust.ini config/OpenSim.ini config/Regions.ini config/GridCommon.ini
+# Copy starter configuration files (choose either `examples/grid` or `examples/hypergrid`)
+cp -r examples/hypergrid ./config
 ```
+
+Then edit the files in `./config/` to set your hostname (`YOUR_GRID_HOST`) and database credentials (`YOUR_DB_PASSWORD`).
 
 ### UGreen NAS (UGOS / UGOS Pro) Setup
 If you are deploying on a UGreen NAS:
 1. **Directory Location:** The persistent directories should be created inside your shared `docker` folder, typically located at `/volume1/docker/` (e.g., `/volume1/docker/opensim-dotnet/`).
 2. **Setup via SSH:**
-   Connect to your NAS via SSH, navigate to your docker directory, and run the setup commands:
+   Connect to your NAS via SSH, navigate to your docker directory, and create the folders:
    ```bash
    cd /volume1/docker/
    mkdir -p opensim-dotnet/config opensim-dotnet/persistence opensim-dotnet/fsassets
-   cd opensim-dotnet
-   touch config/Robust.ini config/OpenSim.ini config/Regions.ini config/GridCommon.ini
    ```
+   Copy the starter `.ini` files from `examples/grid/` or `examples/hypergrid/` into `/volume1/docker/opensim-dotnet/config/` and update `YOUR_GRID_HOST` and `YOUR_DB_PASSWORD`.
 3. **Setup via File Manager:**
    If you prefer using the File Manager GUI:
    - Open **File Manager** and navigate to your `docker` shared folder.
    - Create a folder named `opensim-dotnet`.
    - Inside `opensim-dotnet`, create three folders: `config`, `persistence`, and `fsassets`.
-   - **Crucial:** You must create empty files named `Robust.ini`, `OpenSim.ini`, `Regions.ini`, and `GridCommon.ini` inside the `config` folder. Since the UGOS File Manager does not support direct file creation, create empty text files on your local computer with these exact names (ensuring there is no hidden `.txt` extension) and upload them to the `config/` directory. If you skip this, Docker will create them as directories during deployment, causing startup failures.
+   - Upload the four starter `.ini` files (`Robust.ini`, `OpenSim.ini`, `Regions.ini`, `GridCommon.ini`) from `examples/grid/` or `examples/hypergrid/` into the `config/` folder after editing `YOUR_GRID_HOST` and `YOUR_DB_PASSWORD`. If the files are missing before deployment, Docker will create them as directories, causing startup failures.
 
 ---
 
@@ -96,6 +100,7 @@ services:
     stdin_open: true
     tty: true
     ports:
+      - "8002:8002/tcp"
       - "8003:8003/tcp"
     environment:
       - PUID=1000 # Match your host/NAS user's UID (run `id` to check)
@@ -152,6 +157,7 @@ services:
     stdin_open: true
     tty: true
     ports:
+      - "8002:8002/tcp"
       - "8003:8003/tcp"
     environment:
       - PUID=1000 # Match your host/NAS user's UID (run `id` to check)
